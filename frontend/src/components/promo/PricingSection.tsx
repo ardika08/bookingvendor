@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { Check } from '@/components/ui/icons'
 import { SignUpCta } from '@/components/promo/SignUpCta'
 import { formatCurrency } from '@/lib/format'
@@ -16,13 +17,12 @@ import type { Plan } from '@/types/subscription'
  * memilih paket dari dalam aplikasi. Mengarahkannya ke `/login` akan membuang
  * calon pengguna yang belum punya akun.
  *
- * Bila katalog gagal dimuat, seluruh seksi disembunyikan. Menampilkan harga
- * contoh di halaman jualan lebih buruk daripada tidak menampilkan harga.
+ * Bila katalog gagal atau kosong, pertahankan judul dan tawarkan coba lagi
+ * tanpa harga contoh. Setiap percobaan memasang ulang pemuat katalog agar
+ * cleanup AbortController dari usePublicPlans membatalkan request sebelumnya.
  */
 export function PricingSection() {
-  const { plans, failed } = usePublicPlans()
-
-  if (failed || (plans !== null && plans.length === 0)) return null
+  const [attempt, setAttempt] = useState(0)
 
   return (
     <section id="harga" className="scroll-mt-20 border-t border-ink-200/70 bg-ink-50/60">
@@ -40,29 +40,55 @@ export function PricingSection() {
           </p>
         </div>
 
-        {plans === null ? (
-          // Kerangka selama memuat: menjaga tata letak tidak melompat.
-          <ul className="mt-10 grid gap-3 sm:grid-cols-2 lg:grid-cols-3" aria-hidden>
-            {[0, 1, 2].map((i) => (
-              <li
-                key={i}
-                className="h-64 animate-pulse rounded-xl border border-ink-200/80 bg-white"
-              />
-            ))}
-          </ul>
-        ) : (
-          <ul className="mt-10 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {plans.map((plan) => (
-              <PricingCard key={plan.id} plan={plan} />
-            ))}
-          </ul>
-        )}
+        <PricingCatalog key={attempt} onRetry={() => setAttempt((value) => value + 1)} />
 
-        <p className="mt-6 text-center text-caption text-ink-400">
+        <p className="mt-6 text-center text-sm leading-relaxed text-ink-400">
           Semua paket membuka booking &amp; invoice tanpa batas selama masa aktif.
         </p>
       </div>
     </section>
+  )
+}
+
+function PricingCatalog({ onRetry }: { onRetry: () => void }) {
+  const { plans, failed } = usePublicPlans()
+
+  if (failed || plans?.length === 0) {
+    return (
+      <div className="mt-10 rounded-xl border border-ink-200/80 bg-white p-6 text-center">
+        <p role="status" className="text-body text-ink-600">
+          {failed
+            ? 'Harga paket gagal dimuat. Silakan coba lagi.'
+            : 'Harga paket belum tersedia. Silakan coba lagi nanti.'}
+        </p>
+        <button
+          type="button"
+          onClick={onRetry}
+          className="mt-4 inline-flex min-h-11 items-center justify-center rounded-lg border border-ink-300 px-5 text-body font-medium text-ink-900 hover:bg-ink-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
+        >
+          Coba lagi
+        </button>
+      </div>
+    )
+  }
+
+  if (plans === null) {
+    return (
+      <div className="mt-10">
+        <p role="status" className="sr-only">Memuat harga paket…</p>
+        <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3" aria-hidden>
+          {[0, 1, 2].map((i) => (
+            <li key={i} className="h-64 animate-pulse rounded-xl border border-ink-200/80 bg-white" />
+          ))}
+        </ul>
+      </div>
+    )
+  }
+
+  return (
+    <ul className="mt-10 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      {plans.map((plan) => <PricingCard key={plan.id} plan={plan} />)}
+    </ul>
   )
 }
 
@@ -88,7 +114,7 @@ function PricingCard({ plan }: { plan: Plan }) {
       <div className="flex items-start justify-between gap-2">
         <div>
           <h3 className="text-lead font-semibold text-ink-900">{plan.name}</h3>
-          <p className="mt-0.5 text-meta text-ink-500">Aktif {plan.durationMonths} bulan</p>
+          <p className="mt-0.5 text-sm leading-relaxed text-ink-500">Aktif {plan.durationMonths} bulan</p>
         </div>
         {available ? null : (
           <span className="shrink-0 rounded-full bg-ink-100 px-2 py-0.5 text-2xs font-medium text-ink-500">
@@ -117,18 +143,18 @@ function PricingCard({ plan }: { plan: Plan }) {
           dibayar — kalau sama, mencoretnya berarti mengarang diskon.
         */}
         {available && normalPrice !== null ? (
-          <p className="text-meta tabular-nums text-ink-400 line-through">
+          <p className="text-sm leading-relaxed tabular-nums text-ink-400 line-through">
             {formatCurrency(normalPrice)}
           </p>
         ) : null}
       </div>
-      <p className="mt-0.5 text-caption text-ink-400">
+      <p className="mt-0.5 text-sm leading-relaxed text-ink-400">
         {available ? 'per paket, sekali bayar' : 'Harga belum ditetapkan'}
       </p>
 
       <ul className="mt-4 space-y-2">
         {plan.benefits.map((benefit) => (
-          <li key={benefit} className="flex items-start gap-2 text-meta text-ink-600">
+          <li key={benefit} className="flex items-start gap-2 text-sm leading-relaxed text-ink-600">
             <Check className="mt-0.5 size-3.5 shrink-0 text-brand-700" aria-hidden />
             <span>{benefit}</span>
           </li>
@@ -138,7 +164,7 @@ function PricingCard({ plan }: { plan: Plan }) {
       <div className="mt-auto pt-5">
         {available ? (
           <SignUpCta
-            label="Daftar & pilih paket"
+            label="Mulai gratis 30 hari"
             size="md"
             block
             variant={plan.highlight ? 'primary' : 'secondary'}
@@ -152,6 +178,9 @@ function PricingCard({ plan }: { plan: Plan }) {
             Belum tersedia
           </button>
         )}
+        {available ? (
+          <p className="mt-2 text-center text-sm leading-relaxed text-ink-500">Pilih paket setelah login.</p>
+        ) : null}
       </div>
     </li>
   )
